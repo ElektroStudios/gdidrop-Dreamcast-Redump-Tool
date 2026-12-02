@@ -1,26 +1,36 @@
 # History and static audit candidates
 
 ## Verified history
-- `44454b2` First working version: upstream drag/drop baseline; `4c67b4103fed9a4d0d058fdf6f1114d8c41bf2a3` v1.1 body refers to README for changes. Patch confirms addition of CLI/STA branch, exception handling conditional on formLoaded, original track basenames plus `[gdidrop]`, quoted descriptor filenames, CUE-based GDI filename instead of disc.gdi, centered startup, icon and net48. Preserve automation and correct file naming; no return to generic track numbers or unconditional Invoke/MessageBox. High-density and gap calculations predate that patch, so do not claim they were fixed in v1.1.
-- `4d88c91` CI and encodings; `02375ff50690236dbb7a6ad9b41c478871dd63ba` adds System.Resources.Extensions and packages.config plus references. `1c12cae5ab2ef2fa6be9ca9cdd4aeffb44b2ab13` changes .gitattributes/.gitignore/App.config encodings. Preserve real project configuration rather than extrapolating from other repositories.
-- Later commits are chiefly README/funding/CI changes. No separate changelog or transcript available; do not invent past failures, test runs, emulator certifications or unrecorded user decisions. User README says changes were minimal for personal bulk conversion and that C# is not their main language; prefer focused fixes over needless modernization.
+- `44454b2` upstream working version; `4c67b4103fed9a4d0d058fdf6f1114d8c41bf2a3` v1.1 body refers to README. Added CLI, conditional GUI behavior, original basenames plus [gdidrop], quoted filenames, CUE-based GDI filename instead of disc.gdi, centered startup, icon and net48. Keep working naming/geometry and CLI contract.
+- `02375ff50690236dbb7a6ad9b41c478871dd63ba` added System.Resources.Extensions/packages.config; `1c12cae` encoding changes. This dependency decision was superseded by v1.1.1. `7dceb63` installed agent instructions; `9bc2ea380af055af22df3e3bbe4d7c1b8e0c5aa9` v1.1.1 introduces CHANGELOG.md, GdiConverter, CommandLine, strict parser, tests, CI changes and removes packages.config. README unchanged. The actual patch confirms the corrections below. No new private transcript was opened; do not invent additional historical fixes/test results.
 
-## Current static candidates (not reproduced)
-| Priority | Source | Finding and required regression |
+## Resolved historical defects and regression guards
+| Prior defect | Implemented correction |
+| --- | --- |
+| OpenWrite could overwrite and leave stale bytes; WriteAllText replaced GDI | Fixed numeric staging files, CreateNew, reject existing outputs, File.Move no overwrite and descriptor last. |
+| Later track failure left earlier output | Whole-plan validation, stage all tracks before publication; failure during publication may still be partial. |
+| FILE could escape CUE directory | Component validation and rejection of descendant reparse points; not full physical confinement. |
+| Unknown/cooked/shared-file layouts treated as raw | Strict TextReader parser plus supported BINARY/raw mode/index/track count/order checks. |
+| Unchecked MSF/offset and truncated sector lengths | Valid ranges, checked long byte/LBA arithmetic, aligned nonempty tracks, end LBA bounded. |
+| Short read and EOF not validated; manual stream leaks | Bounded exact copy with short-read loop and length checks, using/finally handles. |
+| Parser assumed spaces and current-culture uppercase | Space/tab grammar, invariant tokens and numbers, bounded strict track/index counts, iterative ParseFlags. |
+| CLI initialized WinForms; throw ex and abrupt exits | CommandLine.Run separated, Main returns codes, no form on CLI. |
+| Invalid/overlapping drops, error stuck inProgress, worker UI writes | Shared drop validation, operation guard, BeginInvoke completion and state recovery; block ordinary active close. |
+| No tests / application plus test artifacts | Source-linked xUnit v3 net10 project, CI test commands and app-only AppVeyor archive. |
+
+## Open candidates (static; not reproduced)
+| Priority | Source | Finding / regression |
 | --- | --- | --- |
-| High | CopyFileWithGapOffset | OpenWrite overwrites from start without truncation; stale tail/partial overwrite. Test pre-existing longer destination, preserve bytes on conflict. |
-| High | DoConversion | File.WriteAllText replaces existing GDI; earlier tracks remain after later failure. Validate all conflicts first and plan verified publication; descriptor last. |
-| High | DoConversion | CUE FILE is combined without containment; rooted or traversal references can read unintended files. Output base is reduced with GetFileNameWithoutExtension, but physical output containment, aliases and collisions still need checks. Test inert outside sentinel and pre-existing output junctions/aliases. |
-| High | Conversion | Arbitrary parser-recognized data/file types copied as raw 2352; unknown values default to AUDIO/BINARY. Reject unsupported types before copy rather than generating mislabeled images. |
-| High | CountIndexFrames / gap copy | Int32 arithmetic, unchecked constructor fields, no index/length/alignment validation; beyond-EOF offset can yield negative or misleading sector counts. Test invalid MSF, zero indices and incomplete sectors. |
-| High | CueSharp | Current FILE consumed once, so shared-file TRACK layouts lack meaningful DataFile; missing FILE may yield null; parse permits no tracks. Explicitly reject unsupported/incomplete layout, don't output an empty success descriptor. |
-| High | Form1 | Reentrant DragDrop starts overlapping workers and overwrites convertThread; no operation guard, shared progress/animation. Test duplicate drops and same/different CUE paths. |
-| High | Form1 | Exception path leaves inProgress true; foreground worker and Invoke can outlive closed form. MessageBox on worker without owner, no cancellation/shutdown coordination. Verify state recovery and close at safe boundary. |
-| High | CopyFileWithGapOffset | Manual stream closing only on success; exception while opening output/copying leaks stream. Test injected failures and immediate exclusive reopen/deletion of fixture after failure. |
-| Medium | Parser | `Substring(0, IndexOf(' '))` assumes separator, malformed quotes and track-relative commands can throw; tab handling and culture-sensitive ToUpper problematic. ParseFlags recursion and repeated array resizing can be unbounded/expensive. Test diagnostics and long synthetic directives. |
-| Medium | CLI | Form constructor before validation, additional arguments ignored, conversion catch not covering entire startup, `throw ex` loses stack. Preserve codes and no-dialog behavior; add focused tests before refactoring. |
-| Medium | Conversion | File length read separately from copy; concurrent source modifications can yield mismatched descriptor. Validate consistent identity and exact copied length. |
-| Medium | UI | DragEnter casts potentially absent FileDrop; DragDrop trusts prior validation; animation counter/state shared across threads. AutoScaleMode.None; visual tests pending. |
-| Medium | Build | packages.config restore and resource flags differ between CI pipelines; no explicit test run or project. Verify clean restore/build and actual resource loading. |
+| High | CI | Both restore nonexistent packages.config; Sonar preserialized flag stale relative to removed package. Validate actual build/resource load, do not restore obsolete dependencies just to satisfy CI. |
+| High | GdiConverter.ResolveInputPath | No checks on selected root/ancestors, attribute-to-open race and hard-link aliases; lexical checks are not a sandbox. Add safe sentinel and Windows reparse tests. |
+| High | StageAndPublish | Check-then-create staging directory and later operations assume unchanged identity. Do not delete unproven paths; test race/cleanup failure. |
+| High | StageAndPublish | Nonatomic sequence of moves; concurrent destination may appear after final recheck. Existing concurrent test is not a proof of all schedules or partial publication recovery. |
+| High | Cleanup | Successful GDI followed by cleanup error returns CLI code 2/GUI error; distinguish committed result from cleanup failure, test both aggregate and success-with-cleanup-error branches. |
+| High | Copy and plan | No space preflight, no cancellation, size check cannot detect same-length changes or prove content authenticity. Maintain bounded memory and source preservation. |
+| Medium | CopyTrackData | Internal helper assumes validated offset/buffer/stream capabilities; invalid values may silently do nothing or fail misleadingly. Establish contracts if extending callers. |
+| Medium | CueSharp | Strict parser ignores unknown directives; public constructors retain different behavior; unbounded line/metadata lengths and repeated array resizing may be costly. Keep vendored compatibility and do not claim universal CUE validation. |
+| Medium | GUI | Forced close, foreground worker lifetime and dropped BeginInvoke completion; no cancellation or joined owner. Verify actual Windows lifecycle. |
+| Medium | Tests | net10 source links cannot detect net48 API mismatch, resource/encoding differences or WinForms/entry-point integration. Add native tests only when justified and isolated. |
+| Medium | CLI | Additional arguments still ignored, initial path/diagnostic calls outside catch; no E2E process tests. Preserve current contract unless intentionally changing. |
 
-Prioritize safe output planning, exact sector validation and deterministic resource ownership before performance or visual modernization. Do not blindly fix the vendored CDDB TODO, restructure the entire parser, or broaden support for formats outside the requested task. Open static findings are candidates, not required preservation of defects.
+Prioritize the stale CI restore and resource configuration, then physical file boundaries and post-move failure tests. Do not preserve old bugs, revive obsolete dependencies, broaden conversion scope or assert that all risks are eliminated by the 1.1.1 changes.

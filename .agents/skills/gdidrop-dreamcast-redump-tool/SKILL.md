@@ -1,6 +1,6 @@
 ---
 name: gdidrop-dreamcast-redump-tool
-description: Maintain and review the C# gdidrop Dreamcast CUE-to-GDI conversion utility, including CueSharp parsing, raw-sector arithmetic, safe track output, CLI/WinForms lifecycle, regression tests, legacy net48 dependencies and releases. Use for any work in this repository.
+description: Maintain and review the C# gdidrop Dreamcast CUE-to-GDI conversion utility, including CueSharp parsing, raw-sector arithmetic, safe track output, CLI/WinForms lifecycle, regression tests, net48 compatibility, net10 source-linked tests and releases. Use for any work in this repository.
 ---
 
 # gdidrop engineering protocol
@@ -12,7 +12,7 @@ description: Maintain and review the C# gdidrop Dreamcast CUE-to-GDI conversion 
    - [cue-parser-and-disc-contract.md](references/cue-parser-and-disc-contract.md): CueSharp, supported layout, sector calculations, GDI serialization.
    - [conversion-and-publication.md](references/conversion-and-publication.md): input identity, exact streaming copies, collisions, publication and failure handling.
    - [cli-and-ui-lifecycle.md](references/cli-and-ui-lifecycle.md): command-line behavior, drag/drop, thread affinity, animation and shutdown.
-   - [testing-and-verification.md](references/testing-and-verification.md): proposed regression suite and actual verification boundaries.
+   - [testing-and-verification.md](references/testing-and-verification.md): actual xUnit v3 source-linked suite, missing coverage and verification boundaries.
    - [lessons-and-regressions.md](references/lessons-and-regressions.md): historical decisions, open static findings and regression priorities.
    - [delivery-and-release.md](references/delivery-and-release.md): project registration, versioning, licensing, CI and delivery.
 4. Identify existing behavior, desired correction, risks and impacted callers; keep changes minimal and preserve successful supported conversions. Do not preserve an unsafe behavior merely because it exists.

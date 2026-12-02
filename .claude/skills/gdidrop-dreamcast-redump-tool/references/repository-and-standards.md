@@ -1,24 +1,17 @@
 # Repository baseline and dependencies
 
-Inspected master `af373668418aca5315c80b06277f0a2c8f5a858d`, 34 commits. The supplied archive contains all 33 remote blobs plus a local CLAUDE.md. Source/content hashes were compared as raw Git blobs or LF-normalized text, preserving binary bytes. No local Git history in the supplied archive; physical clone failed DNS; commit history and tree retrieved through GitHub. No AI conversation transcript was supplied. No standalone changelog exists; README and commit history are the historical sources. Recheck actual sources before applying historical instructions.
+Inspected master `9bc2ea380af055af22df3e3bbe4d7c1b8e0c5aa9` (v1.1.1, 2026-12-02), 36 commits. Previous baseline `af373668418aca5315c80b06277f0a2c8f5a858d` had 34 commits; `7dceb63` installed the agent instructions, then `9bc2ea3` added regression tests and corrected conversion. Both installed technical copies and AGENTS.md match the previous delivered Git blob hashes. This update uses the pinned remote tree, changed-file patch and actual source/test contents; the earlier ZIP is not the current source revision. Physical clone failed DNS. No new private transcript was inspected. Recheck the working tree rather than treating this baseline as permanently current.
 
-- `Source/gdidrop.sln` contains a single classic `Source/gdidrop/gdidrop.csproj` (ToolsVersion 15.0), C#, .NET Framework 4.8, OutputType Exe, root namespace/assembly `gdidrop`, AnyCPU Debug/Release, no explicit Prefer32Bit. No SDK-style project or test project. Do not assert process bitness from AnyCPU alone. The six `.cs` files are UTF-8 BOM/CRLF in the supplied checkout. No explicit LangVersion. `App.config` declares .NETFramework v4.8. AssemblyVersion and AssemblyFileVersion both 1.1.0.0; neutral resources `en`.
-- `Program.cs` is the STA CLI/GUI entry; `Form1.cs` hosts conversion, UI state and the `ThreadDto` public entry; `CueSharp.cs` is vendored CueSharp 0.5 (2007), not a NuGet package. `Form1.Designer.cs`, `Form1.resx`, `Properties/Resources.Designer.cs`, `Properties/Resources.resx` and `Resources/*.png` are designer/resources. Preserve `cdcopy.ico`, context menu, idle/working images and their registration. New `.cs` files need explicit Compile Include in the classic project. Keep partial classes and designer relationships.
-- Actual NuGet configuration is packages.config plus HintPath references and System.ValueTuple targets import/EnsureNuGetPackageBuildImports. System.Resources.Extensions 10.0.9 is declared and referenced; it was added by commit `02375ff`. Do not infer removal or migration from another repository. Preserve packages.config and restore it using NuGet; migration is a separate task.
+- `Source/gdidrop.sln` now contains two C# projects. `Source/gdidrop/gdidrop.csproj` remains classic ToolsVersion 15.0, .NET Framework 4.8, Exe, root namespace/assembly gdidrop, AnyCPU Debug/Release, no explicit Prefer32Bit or LangVersion. `App.config` targets net48. AssemblyVersion and AssemblyFileVersion are 1.1.1.0; neutral resources en. Preserve existing source encodings and line endings, upstream notices and the designer-owned files.
+- `Program.cs` dispatches CLI before constructing Form1. `CommandLine.cs` owns path checks, messages and exit codes. `GdiConverter.cs` owns planning, exact copies, staging and publication; it is an internal static class in the same project, not a separate Core assembly. `CueSharp.cs` is vendored CueSharp 0.5 (2007); conversion has a strict TextReader constructor. Form1 handles drag/drop, animation and worker coordination. `Form1.Designer.cs`, both resx files, Resources.Designer.cs, PNGs and cdcopy.ico remain registered; new production .cs files require Compile Include in the classic project.
+- The 1.1.1 commit REMOVED packages.config, all ten old package HintPath references and the ValueTuple package targets/import checks. System.Resources.Extensions 10.0.9 is no longer declared; the remaining System.ValueTuple reference is an ordinary framework reference. No active PackageReference in the application. Do not recover old package references or packages.config merely to satisfy stale CI. Do not conflate this removal with conversion of the application to SDK-style.
+- `Source/gdidrop.Tests/gdidrop.Tests.csproj` is SDK-style net10.0, Exe, IsPackable=false, links the same CommandLine.cs, CueSharp.cs and GdiConverter.cs as production; no ProjectReference to the net48 executable. Do not claim testing the linked code equals testing the shipped binary or WinForms. Keep production net48-compatible even when tests compile with .NET 10.
 
-| Package | Version |
+| Test package | Version |
 | --- | --- |
-| Microsoft.Bcl.HashCode | 6.0.0 |
-| System.Buffers | 4.6.1 |
-| System.Collections.Immutable | 10.0.9 |
-| System.Formats.Nrbf | 10.0.9 |
-| System.Memory | 4.6.3 |
-| System.Numerics.Vectors | 4.6.1 |
-| System.Reflection.Metadata | 10.0.9 |
-| System.Resources.Extensions | 10.0.9 |
-| System.Runtime.CompilerServices.Unsafe | 6.1.2 |
-| System.ValueTuple | 4.6.2 |
+| Microsoft.NET.Test.Sdk | 18.12.0 |
+| xunit.v3 | 4.0.3 |
+| xunit.runner.visualstudio | 4.0.1 (PrivateAssets=all) |
 
-Assembly versions are not package versions. Sonar workflow passes GenerateResourceUsePreserializedResources=true; project does not explicitly set it, and AppVeyor does not explicitly pass it. Check real restore/build/resource-loading behavior before changing any resource dependency. Do not remove resource support simply because another project removed it.
-
-README limits this utility to appropriate Dreamcast Redump BIN/CUE images, not unlicensed CD-ROM conversion or arbitrary CUE formats. It reports tested filename formatting with DEMUL, Flycast and redream, not universal compatibility. BSD 2-Clause repository license (Feyris-Tan), vendored CueSharp attribution (Wyatt O'Day), EasyRPG RTP animation attribution. Preserve notices and verify redistribution terms before asset changes. No need to introduce dependencies on DevCase or other projects.
+- **CI inconsistency:** both workflows still run NuGet restore on the removed packages.config. Sonar also passes GenerateResourceUsePreserializedResources=true despite removal of the package. Verify the appropriate resource setting and clean build with the actual Windows toolchain; do not blindly reinstate the dependency or assume the current pipeline is green. AppVeyor now runs tests and archives only the application bin directory; GitHub Actions adds a test step. Neither configuration alone proves successful execution.
+- Root `CHANGELOG.md` now exists with the 1.1.1 entry and .NET 10 test command. README remains unchanged from v1.1; use the current code and changelog for the new restrictions. README limits this utility to appropriate Dreamcast Redump BIN/CUE images, not arbitrary CUE or CD-ROM conversion; historical DEMUL, Flycast and redream reports do not certify new outputs. BSD 2-Clause repository license (Feyris-Tan), vendored CueSharp attribution (Wyatt O'Day), EasyRPG RTP animation attribution. Preserve notices and verify redistribution terms before asset changes. No DevCase dependency.

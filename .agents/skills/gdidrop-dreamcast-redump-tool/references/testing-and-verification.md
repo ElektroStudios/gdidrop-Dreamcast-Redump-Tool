@@ -1,32 +1,43 @@
 # Testing and verification
 
-There is no test project or test framework at the inspected revision. No tests were supplied or executed. For a requested new suite, prefer compatible xUnit v3 under the owner's general preference, but choose and verify the actual package/runtime/runner combination for net48 and Windows. Do not declare a version installed or migrate production to a modern target simply to run tests. Use an SDK-style test project referencing production or extracted pure conversion core where justified. Register in the actual solution. Do not copy production algorithms into a test harness as a substitute for exercising real code. Keep C# tests idiomatic, independent, deterministic; use temporary roots and restore shared state. Keep assertions meaningful and no broad exception swallowing.
+## Actual suite (1.1.1)
+`Source/gdidrop.Tests/gdidrop.Tests.csproj` is net10.0 SDK-style Exe with xunit.v3 4.0.3, VS runner 4.0.1 and Test SDK 18.12.0. It links the three non-UI production sources, not a copy or the application assembly. Registered in Source/gdidrop.sln. Preserve xUnit v3, C# idioms, Trait("Category", "General"), portable source-linked coverage and net48 compatibility of linked production code. Do not use net10-only APIs in production because they compile in tests. No test run was performed for this skill update; attribute counts are static, not TRX results.
 
-## Proposed regression matrix
-| Area | Independent fixture and observable result |
+| Class | Actual coverage |
 | --- | --- |
-| Known valid layout | Synthetic three raw tracks with different sector patterns; exact GDI count, order, LBA, type, quoted filename and offset. README example 0/1744/45000 can be modeled with synthetic bytes. |
-| Full copy | Compare exact output bytes and length; source unchanged. One INDEX 01 at zero. |
-| Gap copy | INDEX 00 plus INDEX 01 with known skip; distinct prefix and suffix bytes; exact expected suffix and LBA. Test 00:01:00 = 75 sectors, 00:59:74/01:00:00 boundary and no overflow. |
-| Density marker | Exact per-track REM association, previous end below/equal/above 45000; following row changes only when appropriate. Global or case-variant comments should not be assumed equivalent. |
-| Malformed CUE | Blank, no tracks, missing FILE, missing/zero/multiple unsupported indices, malformed quotes, bare directive, tab-separated commands, unknown mode, shared FILE; explicit diagnostics, no output mutations. |
-| Raw sector validation | Partial sector, negative/out-of-file offsets, huge arithmetic, zero remaining bytes, invalid MSF; validate before any output. |
-| Path safety | Synthetic traversal/rooted/drive-relative/UNC/device/ADS names, same-basename inputs, mixed case, trailing dots/spaces, symlink/junction where supported; sentinel bytes unchanged. No real device or network access. |
-| Collision and retry | Existing longer gap output, existing descriptor, duplicate output names, input/output alias, concurrent destination creation; never overwrite existing valid results by default. |
-| Failure recovery | Later-track missing, injected short read/write error, disk full, publish conflict, cancellation before/after commit; no false success, owned cleanup only, originals unchanged. |
-| Parser compatibility | BOM/legacy encoding, quoted spaces and Unicode, CRLF/LF, culture such as tr-TR, unknown tokens, bounds and struct semantics. Preserve upstream behavior where not intentionally fixed. |
-| CLI process | No dialogs for CLI; codes 0/1/2, invalid extension/missing file, valid synthetic conversion, working directory independent of CUE, repeated run. No-args GUI startup tested separately; use bounded concurrent stdout/stderr reads and process-owned cleanup. |
-| UI | STA, actual drag/drop payload validation, single operation, success/error state, second drop, close during work, progress monotonicity, no worker access after disposal. Visual verification on Windows is separate. |
+| CommandLineTests | Invalid path/extension/directory -> 1 with unchanged files; uppercase .CUE reaches failing conversion -> 2. Calls Run with StringWriter, not actual subprocess. |
+| ConversionFileTests | Empty/unaligned/exhausted tracks after valid one, invalid names/directory references, missing later file and exclusive reopen, existing descriptor/full/gap output preservation (7000-byte sentinel), case-insensitive basename collision across directories, output alias to source, duplicate input via ./, late conflicts at final staging callback, concurrent same-CUE runs, injected exception after staging and handle cleanup. |
+| ConversionGeometryTests | 4499/4500 MSF boundary, exact patterned suffix and Unicode name; tab/lowercase/bare REM and en-US/tr-TR; density marker below/equal/above threshold and exact GDI rows. |
+| CueValidationTests | Malformed quotes/directives, unsupported modes/types, missing/shared FILE, malformed/invalid INDEX, nonzero gaps, 100th track rejection, duplicate/skipped/out-of-range TRACK numbers, no mutations. |
+| TrackCopyTests | PartialReadStream (max 2 bytes/read), premature EOF despite reported length, length change before copying, growth during read with no out-of-range bytes written. |
 
-Assert real bytes, descriptor text and filesystem effects before/after. Tests must detect regressions, not supply their own replacement comparator/parser or validate only the framework. For arithmetic overflow use pure helpers and small fixtures rather than giant files. For path tests use isolated directories, inert names, and never create actual device paths or follow outside links. A synthetic image fixture checks file layout, not emulator playback. Emulator integration requires authorized images in an isolated directory and actual observed results; do not ship commercial images.
+`TemporaryDisc` creates unique gdidrop-tests-* roots, UTF-8 BOM CUE fixtures, independent track text, byte snapshots keyed by relative path, exact before/after comparison and no `.gdidrop-*` directories. Dispose recursively removes only its owned fixture root. Keep fixtures bounded; sparse/patterned tails test sector arithmetic without real games. Restore CurrentCulture in finally. Concurrent test uses two tasks, Barrier with 15-second timeout and TestContext.Current.CancellationToken; validates one success/one IOException plus complete output and originals. Do not replace independent expectations with production-computed expected values or remove meaningful tests to get green. Modern test-only APIs (using var, Array.Fill, CreateTempSubdirectory, GetRelativePath) are not net48 production APIs.
 
-## Verification commands (Windows, developer environment; not executed here)
-Run from repository root with Visual Studio MSBuild, net48 targeting pack and NuGet available. Inspect any required project changes before running. Respect explicit static-only requests.
+## Additional regression priorities (not existing coverage)
+| Area | Independent observable result |
+| --- | --- |
+| Path boundaries | Rejected traversal/rooted/UNC/drive-relative/ADS/device names, reserved names, control chars, descendants/reparse roots, hard-link aliases; no access outside authorized fixture, sentinel preserved. Current invalid-name tests are not comprehensive path security coverage. |
+| Publication | Failure after first successful File.Move; unrelated competing files preserved, partial result reported, descriptor absent, remaining staging cleaned. Existing late conflict tests inject BEFORE publication; they do not prove rollback after partial moves. |
+| Cleanup | Failure after descriptor commit, cleanup errors aggregated with primary error, ownership changes in staging; report committed data separately from cleanup. |
+| Geometry | Explicit maximum accumulated LBA, invalid helper arguments, nonzero/zero gaps, supported MODE2/2352 and CDI/2352, global/lowercase/duplicate density markers, final exact descriptor bytes and original names. |
+| Streams | Inject write failure, no space, changing same-length source where permitted, read/seek faults, dispose on failure. Retain short-read and exact remaining-count assertions. |
+| Native compatibility | Actual net48 assembly and resource load on Windows, non-BOM code-page CUE, x86/x64, real CLI process codes/stdout without GUI, extra args policy. |
+| GUI | STA actual drag/drop, second drop, progress ordering, error and close/forced shutdown, disposal while worker runs, original visual behavior. No native UI coverage in current suite. |
+
+Use synthetic input and owned roots; never run destructive regression tests on user disc images. Tests should reveal defects, not merely check a wrapper or framework behavior. Mutation checks where useful should exercise production code and restore mutations; report actual results only.
+
+## Verification commands (not executed in this update)
+Run from repository root with .NET 10 SDK. On supported environments run the actual linked suite:
 ```powershell
-$solution = 'Source\gdidrop.sln'
-nuget restore $solution
-if ($LASTEXITCODE -ne 0) { throw 'NuGet restore failed.' }
-msbuild $solution /t:Rebuild /p:Configuration=Release /p:GenerateResourceUsePreserializedResources=true
-if ($LASTEXITCODE -ne 0) { throw 'Release build failed.' }
+$tests = 'Source\gdidrop.Tests\gdidrop.Tests.csproj'
+dotnet test $tests -c Release --logger 'trx;LogFileName=gdidrop.trx' --results-directory 'TestResults'
+if ($LASTEXITCODE -ne 0) { throw 'Regression tests failed.' }
 ```
-This matches the resource setting in Sonar, not necessarily every existing build configuration. Verify ordinary AppVeyor-style build separately if changing resources. Once a test project exists, run its actual configured runner and capture real test reports (TRX when supported), checking pass/fail/skip totals and exit status; no fictional test commands targeting a nonexistent project. Distinguish pure logic, Windows integration and native GUI/emulator tests. Never call a build a test run or Sonar success. Do not claim native behavior from Linux/Mono or a portable source-linked harness.
+Inspect TRX discovered/passed/failed/skipped counts; no-build requires a matching successful build. On Windows with Visual Studio MSBuild and .NET Framework 4.8 targeting pack, also build the real application and solution; the application no longer requires packages.config restore:
+```powershell
+dotnet restore 'Source\gdidrop.Tests\gdidrop.Tests.csproj'
+if ($LASTEXITCODE -ne 0) { throw 'Test restore failed.' }
+msbuild 'Source\gdidrop.sln' /t:Rebuild /p:Configuration=Release
+if ($LASTEXITCODE -ne 0) { throw 'Release solution build failed.' }
+```
+Check actual resource loading and CLI/GUI separately. Sonar still forces preserialized resources and both pipelines restore a nonexistent packages.config; audit/fix those settings as a separate task, do not claim this command proves CI passes. Distinguish portable tests, actual Windows build, native integration, Sonar and emulator playback. Respect static-only requests.
