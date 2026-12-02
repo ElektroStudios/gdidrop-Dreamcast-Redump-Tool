@@ -28,14 +28,20 @@ install:
     git submodule update --init --recursive
 before_build:
   - >-
-    nuget restore "Source\%APP_DIR_NAME%.%SOLUTION_EXT%"
+    nuget restore "Source\%APP_DIR_NAME%\packages.config" -PackagesDirectory "Source\packages"
+  - >-
+    dotnet restore "Source\%APP_DIR_NAME%.Tests\%APP_DIR_NAME%.Tests.csproj"
 build:
   project: Source\%APP_DIR_NAME%.%SOLUTION_EXT%
   parallel: true
 after_build:
   - >-
     7z a -r "%APPVEYOR_PROJECT_NAME%_Build_%APPVEYOR_BUILD_NUMBER%.zip" ^
-    -i!"Source\*\bin\*"
+    -i!"Source\%APP_DIR_NAME%\bin\*"
+test_script:
+  - >-
+    dotnet test "Source\%APP_DIR_NAME%.Tests\%APP_DIR_NAME%.Tests.csproj" --configuration %CONFIGURATION% --no-build
+after_test:
   - >-
     dotnet nuget locals all --clear
 artifacts:

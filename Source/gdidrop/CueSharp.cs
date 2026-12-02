@@ -7,8 +7,10 @@ Author:   Wyatt O'Day
 Website:  wyday.com/cuesharp
 */
 using System;
-using System.Text;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Text;
 
 namespace CueSharp
 {
@@ -18,7 +20,6 @@ namespace CueSharp
     public class CueSheet
     {
         #region Private Variables
-        string[] cueLines;
 
         private string m_Catalog = "";
         private string m_CDTextFile = "";
@@ -147,9 +148,7 @@ namespace CueSharp
                 lineDelims = new char[] { '\n' };
             }
 
-            cueLines = cueString.Split(lineDelims);
-            RemoveEmptyLines(ref cueLines);
-            ParseCue(cueLines);
+            ParseCue(cueString.Split(lineDelims));
         }
 
         /// <summary>
@@ -171,126 +170,109 @@ namespace CueSharp
             ReadCueSheet(cuefilename, encoding);
         }
 
+        internal CueSheet(TextReader reader)
+        {
+            ParseCue(ReadLines(reader), forConversion: true);
+        }
+
         private void ReadCueSheet(string filename, Encoding encoding)
         {
-            // array of delimiters to split the sentence with
-            char[] delimiters = new char[] { '\n' };
+            using (TextReader reader = new StreamReader(filename, encoding))
+            {
+                ParseCue(ReadLines(reader));
+            }
+        }
 
-            // read in the full cue file
-            TextReader tr = new StreamReader(filename, encoding);
-            //read in file
-            cueLines = tr.ReadToEnd().Split(delimiters);
-
-            // close the stream
-            tr.Close();
-
-            RemoveEmptyLines(ref cueLines);
-
-            ParseCue(cueLines);
+        private static IEnumerable<string> ReadLines(TextReader reader)
+        {
+            string line;
+            while ((line = reader.ReadLine()) != null)
+                yield return line;
         }
 
         #endregion
 
         #region Methods
 
-        /// <summary>
-        /// Removes any empty lines, elimating possible trouble.
-        /// </summary>
-        /// <param name="file"></param>
-        private void RemoveEmptyLines(ref string[] file)
+        internal const string HighDensityAreaComment = "HIGH-DENSITY AREA";
+        private static readonly char[] Separators = { ' ', '\t' };
+
+        private void ParseCue(IEnumerable<string> lines, bool forConversion = false)
         {
-            int itemsRemoved = 0;
-
-            for (int i = 0; i < file.Length; i++)
-            {
-                if (file[i].Trim() != "")
-                {
-                    file[i - itemsRemoved] = file[i];
-                }
-                else if (file[i].Trim() == "")
-                {
-                    itemsRemoved++;
-                }
-            }
-
-            if (itemsRemoved > 0)
-            {
-                file = (string[])ResizeArray(file, file.Length - itemsRemoved);
-            }
-        }
-
-        private void ParseCue(string[] file)
-        {
-            //-1 means still global, 
-            //all others are track specific
             int trackOn = -1;
             AudioFile currentFile = new AudioFile();
 
-            for (int i = 0; i < file.Length; i++)
+            foreach (string sourceLine in lines)
             {
-                file[i] = file[i].Trim();
+                string line = sourceLine.Trim();
+                if (line.Length == 0)
+                    continue;
 
-                switch (file[i].Substring(0, file[i].IndexOf(' ')).ToUpper())
+                int separator = line.IndexOfAny(Separators);
+                string command = (separator < 0 ? line : line.Substring(0, separator)).ToUpperInvariant();
+                string value = separator < 0 ? "" : line.Substring(separator + 1).Trim();
+
+                switch (command)
                 {
                     case "CATALOG":
-                        ParseString(file[i], trackOn);
-                        break;
                     case "CDTEXTFILE":
-                        ParseString(file[i], trackOn);
+                    case "ISRC":
+                    case "PERFORMER":
+                    case "SONGWRITER":
+                    case "TITLE":
+                        ParseString(command, value, trackOn);
                         break;
                     case "FILE":
-                        currentFile = ParseFile(file[i], trackOn);
+                        if (forConversion && currentFile.Filename != null)
+                            throw new InvalidDataException("A FILE directive has no TRACK.");
+                        currentFile = ParseFile(value, forConversion);
                         break;
                     case "FLAGS":
-                        ParseFlags(file[i], trackOn);
+                        ParseFlags(value, trackOn);
                         break;
                     case "INDEX":
-                        ParseIndex(file[i], trackOn);
-                        break;
-                    case "ISRC":
-                        ParseString(file[i], trackOn);
-                        break;
-                    case "PERFORMER":
-                        ParseString(file[i], trackOn);
-                        break;
                     case "POSTGAP":
-                        ParseIndex(file[i], trackOn);
-                        break;
                     case "PREGAP":
-                        ParseIndex(file[i], trackOn);
+                        if (trackOn < 0 || (forConversion && currentFile.Filename != null))
+                            throw new InvalidDataException(command + " requires a current TRACK.");
+                        if (forConversion && command == "INDEX" && m_Tracks[trackOn].Indices.Length >= 2)
+                            throw new InvalidDataException("Only a single INDEX 01 or an INDEX 00/01 pair is supported.");
+                        ParseIndex(command, value, trackOn, forConversion);
                         break;
                     case "REM":
-                        ParseComment(file[i], trackOn);
-                        break;
-                    case "SONGWRITER":
-                        ParseString(file[i], trackOn);
-                        break;
-                    case "TITLE":
-                        ParseString(file[i], trackOn);
+                        if (!forConversion)
+                            ParseComment(value, trackOn);
+                        else if (trackOn >= 0 && value == HighDensityAreaComment && m_Tracks[trackOn].Comments.Length == 0)
+                            m_Tracks[trackOn].AddComment(value);
                         break;
                     case "TRACK":
+                        if (forConversion && string.IsNullOrEmpty(currentFile.Filename))
+                            throw new InvalidDataException("Each TRACK requires its own FILE directive.");
+                        if (forConversion && m_Tracks.Length == 99)
+                            throw new InvalidDataException("A CUE must contain between 1 and 99 tracks.");
+                        ParseTrack(value, forConversion);
                         trackOn++;
-                        ParseTrack(file[i], trackOn);
-                        if (currentFile.Filename != "") //if there's a file
+                        if (currentFile.Filename != null)
                         {
                             m_Tracks[trackOn].DataFile = currentFile;
                             currentFile = new AudioFile();
                         }
                         break;
                     default:
-                        ParseGarbage(file[i], trackOn);
-                        //save discarded junk and place string[] with track it was found in
+                        if (!forConversion)
+                            ParseGarbage(line, trackOn);
                         break;
                 }
             }
 
+            if (forConversion && currentFile.Filename != null)
+                throw new InvalidDataException("A FILE directive has no TRACK.");
+            if (forConversion && m_Tracks.Length == 0)
+                throw new InvalidDataException("A CUE must contain between 1 and 99 tracks.");
         }
 
         private void ParseComment(string line, int trackOn)
         {
-            //remove "REM" (we know the line has already been .Trim()'ed)
-            line = line.Substring(line.IndexOf(' '), line.Length - line.IndexOf(' ')).Trim();
-
             if (trackOn == -1)
             {
                 if (line.Trim() != "")
@@ -305,86 +287,39 @@ namespace CueSharp
             }
         }
 
-        private AudioFile ParseFile(string line, int trackOn)
+        private static AudioFile ParseFile(string value, bool forConversion)
         {
-            string fileType;
+            int separator = value.LastIndexOfAny(Separators);
+            if (separator <= 0)
+                throw new InvalidDataException("FILE requires a filename and a file type.");
 
-            line = line.Substring(line.IndexOf(' '), line.Length - line.IndexOf(' ')).Trim();
-
-            fileType = line.Substring(line.LastIndexOf(' '), line.Length - line.LastIndexOf(' ')).Trim();
-
-            line = line.Substring(0, line.LastIndexOf(' ')).Trim();
-
-            //if quotes around it, remove them.
-            if (line[0] == '"')
+            string filename = value.Substring(0, separator).TrimEnd();
+            string fileType = value.Substring(separator + 1);
+            if (filename.StartsWith("\"", StringComparison.Ordinal))
             {
-                line = line.Substring(1, line.LastIndexOf('"') - 1);
+                if (filename.Length < 3 || filename.IndexOf('"', 1) != filename.Length - 1)
+                    throw new InvalidDataException("FILE has an invalid quoted filename.");
+                filename = filename.Substring(1, filename.Length - 2);
+            }
+            else if (filename.IndexOf('"') >= 0)
+            {
+                throw new InvalidDataException("FILE has an invalid quoted filename.");
             }
 
-            return new AudioFile(line, fileType);
+            if (forConversion && !string.Equals(fileType, "BINARY", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Unsupported FILE type: " + fileType);
+
+            return new AudioFile(filename, fileType);
         }
 
-        private void ParseFlags(string line, int trackOn)
+        private void ParseFlags(string value, int trackOn)
         {
-            string temp;
+            if (trackOn < 0)
+                return;
 
-            if (trackOn != -1)
+            foreach (string flag in value.Split(Separators, StringSplitOptions.RemoveEmptyEntries))
             {
-                line = line.Trim();
-                if (line != "")
-                {
-                    try
-                    {
-                        temp = line.Substring(0, line.IndexOf(' ')).ToUpper();
-                    }
-                    catch (Exception)
-                    {
-                        temp = line.ToUpper();
-
-                    }
-
-                    switch (temp)
-                    {
-                        case "FLAGS":
-                            m_Tracks[trackOn].AddFlag(temp);
-                            break;
-                        case "DATA":
-                            m_Tracks[trackOn].AddFlag(temp);
-                            break;
-                        case "DCP":
-                            m_Tracks[trackOn].AddFlag(temp);
-                            break;
-                        case "4CH":
-                            m_Tracks[trackOn].AddFlag(temp);
-                            break;
-                        case "PRE":
-                            m_Tracks[trackOn].AddFlag(temp);
-                            break;
-                        case "SCMS":
-                            m_Tracks[trackOn].AddFlag(temp);
-                            break;
-                        default:
-                            break;
-                    }
-
-                    //processing for a case when there isn't any more spaces
-                    //i.e. avoiding the "index cannot be less than zero" error
-                    //when calling line.IndexOf(' ')
-                    try
-                    {
-                        temp = line.Substring(line.IndexOf(' '), line.Length - line.IndexOf(' '));
-                    }
-                    catch (Exception)
-                    {
-                        temp = line.Substring(0, line.Length);
-                    }
-
-                    //if the flag hasn't already been processed
-                    if (temp.ToUpper().Trim() != line.ToUpper().Trim())
-                    {
-                        ParseFlags(temp, trackOn);
-                    }
-                }
+                m_Tracks[trackOn].AddFlag(flag);
             }
         }
 
@@ -404,56 +339,57 @@ namespace CueSharp
             }
         }
 
-        private void ParseIndex(string line, int trackOn)
+        private void ParseIndex(string indexType, string value, int trackOn, bool forConversion)
         {
-            string indexType;
-            string tempString;
+            string[] fields = value.Split(Separators, StringSplitOptions.RemoveEmptyEntries);
+            bool isIndex = indexType == "INDEX";
+            if (fields.Length != (isIndex ? 2 : 1))
+                throw new InvalidDataException("Invalid " + indexType + " directive.");
 
-            int number = 0;
-            int minutes;
-            int seconds;
-            int frames;
+            int number = isIndex ? ParseNumber(fields[0], indexType, forConversion) : 0;
+            string[] time = fields[fields.Length - 1].Split(':');
+            if (time.Length != 3)
+                throw new InvalidDataException("Invalid " + indexType + " time. Expected MM:SS:FF.");
 
-            indexType = line.Substring(0, line.IndexOf(' ')).ToUpper();
+            int minutes = ParseNumber(time[0], indexType, forConversion);
+            int seconds = ParseNumber(time[1], indexType, forConversion);
+            int frames = ParseNumber(time[2], indexType, forConversion);
 
-            tempString = line.Substring(line.IndexOf(' '), line.Length - line.IndexOf(' ')).Trim();
-
-            if (indexType == "INDEX")
-            {
-                //read the index number
-                number = Convert.ToInt32(tempString.Substring(0, tempString.IndexOf(' ')));
-                tempString = tempString.Substring(tempString.IndexOf(' '), tempString.Length - tempString.IndexOf(' ')).Trim();
-            }
-
-            //extract the minutes, seconds, and frames
-            minutes = Convert.ToInt32(tempString.Substring(0, tempString.IndexOf(':')));
-            seconds = Convert.ToInt32(tempString.Substring(tempString.IndexOf(':') + 1, tempString.LastIndexOf(':') - tempString.IndexOf(':') - 1));
-            frames = Convert.ToInt32(tempString.Substring(tempString.LastIndexOf(':') + 1, tempString.Length - tempString.LastIndexOf(':') - 1));
-
-            if (indexType == "INDEX")
+            if (isIndex)
             {
                 m_Tracks[trackOn].AddIndex(number, minutes, seconds, frames);
+            }
+            else if (forConversion && (minutes != 0 || seconds != 0 || frames != 0))
+            {
+                throw new InvalidDataException("Nonzero " + indexType + " directives are unsupported. Use INDEX 00/01 for a gap stored in the track file.");
             }
             else if (indexType == "PREGAP")
             {
                 m_Tracks[trackOn].PreGap = new Index(0, minutes, seconds, frames);
             }
-            else if (indexType == "POSTGAP")
+            else
             {
                 m_Tracks[trackOn].PostGap = new Index(0, minutes, seconds, frames);
             }
         }
 
-        private void ParseString(string line, int trackOn)
+        private static int ParseNumber(string value, string command, bool forConversion)
         {
-            string category = line.Substring(0, line.IndexOf(' ')).ToUpper();
+            NumberStyles styles = forConversion ? NumberStyles.None : NumberStyles.Integer;
+            if (!int.TryParse(value, styles, CultureInfo.InvariantCulture, out int number))
+                throw new InvalidDataException("Invalid numeric value in " + command + ": " + value);
 
-            line = line.Substring(line.IndexOf(' '), line.Length - line.IndexOf(' ')).Trim();
+            return number;
+        }
 
-            //get rid of the quotes
-            if (line[0] == '"')
+        private void ParseString(string category, string value, int trackOn)
+        {
+            string line = value;
+            if (line.StartsWith("\"", StringComparison.Ordinal))
             {
-                line = line.Substring(1, line.LastIndexOf('"') - 1);
+                if (line.Length < 2 || !line.EndsWith("\"", StringComparison.Ordinal))
+                    throw new InvalidDataException("Unterminated quoted value in " + category + ".");
+                line = line.Substring(1, line.Length - 2);
             }
 
             switch (category)
@@ -511,29 +447,21 @@ namespace CueSharp
             }
         }
 
-        /// <summary>
-        /// Parses the TRACK command. 
-        /// </summary>
-        /// <param name="line">The line in the cue file that contains the TRACK command.</param>
-        /// <param name="trackOn">The track currently processing.</param>
-        private void ParseTrack(string line, int trackOn)
+        private void ParseTrack(string value, bool forConversion)
         {
-            string tempString;
-            int trackNumber;
+            string[] fields = value.Split(Separators, StringSplitOptions.RemoveEmptyEntries);
+            if (fields.Length != 2)
+                throw new InvalidDataException("TRACK requires a track number and a data mode.");
 
-            tempString = line.Substring(line.IndexOf(' '), line.Length - line.IndexOf(' ')).Trim();
-
-            try
+            int trackNumber = ParseNumber(fields[0], "TRACK", forConversion);
+            string mode = fields[1].ToUpperInvariant();
+            if (forConversion && mode != "AUDIO" && mode != "MODE1/2352"
+                && mode != "MODE2/2352" && mode != "CDI/2352")
             {
-                trackNumber = Convert.ToInt32(tempString.Substring(0, tempString.IndexOf(' ')));
+                throw new InvalidDataException("Unsupported TRACK mode: " + fields[1]);
             }
-            catch (Exception)
-            { throw; }
 
-            //find the data type.
-            tempString = tempString.Substring(tempString.IndexOf(' '), tempString.Length - tempString.IndexOf(' ')).Trim();
-
-            AddTrack(trackNumber, tempString);
+            AddTrack(trackNumber, mode);
         }
 
         /// <summary>
@@ -984,7 +912,7 @@ namespace CueSharp
         {
             m_Filename = filename;
 
-            switch (filetype.Trim().ToUpper())
+            switch (filetype.Trim().ToUpperInvariant())
             {
                 case "BINARY":
                     m_Filetype = FileType.BINARY;
@@ -1149,7 +1077,7 @@ namespace CueSharp
         {
             m_TrackNumber = tracknumber;
 
-            switch (datatype.Trim().ToUpper())
+            switch (datatype.Trim().ToUpperInvariant())
             {
                 case "AUDIO":
                     m_TrackDataType = DataType.AUDIO;
@@ -1227,7 +1155,7 @@ namespace CueSharp
 
         public void AddFlag(string flag)
         {
-            switch (flag.Trim().ToUpper())
+            switch (flag.Trim().ToUpperInvariant())
             {
                 case "DATA":
                     AddFlag(Flags.DATA);

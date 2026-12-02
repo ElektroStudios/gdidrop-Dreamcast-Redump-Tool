@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="xunit.v3" Version="4.0.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Compile the same non-UI production sources so the tests can also run outside Windows. -->
+    <Compile Include="..\gdidrop\CommandLine.cs" Link="Production\CommandLine.cs" />
+    <Compile Include="..\gdidrop\CueSharp.cs" Link="Production\CueSharp.cs" />
+    <Compile Include="..\gdidrop\GdiConverter.cs" Link="Production\GdiConverter.cs" />
+  </ItemGroup>
+
+</Project>
