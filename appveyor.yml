@@ -18,7 +18,6 @@ skip_commits:
   - 'Website/**/*'
   - '*.md'
   - '*.zip'
-  - '*.yml'
 image: Visual Studio 2026
 configuration: Release
 
@@ -37,7 +36,8 @@ build_script:
   - msbuild "Source\%APP_DIR_NAME%.%SOLUTION_EXT%" /p:Configuration=%configuration% /maxcpucount
 
 test_script:
-  - dotnet test "Source\%APP_DIR_NAME%.%SOLUTION_EXT%" -c %configuration% --no-build
+  - >-
+    "Source\%APP_DIR_NAME%.Tests\bin\%configuration%\net10.0\%APP_DIR_NAME%.Tests.exe"
 
 after_build:
   - >-
